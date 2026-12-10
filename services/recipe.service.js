@@ -13,26 +13,26 @@ function timeToMinutes(value) {
     return hours * 60 + minutes;
 }
 
-function calculateWorkedHours(now, startTime) {
-    if (now <= startTime) return 0;
-
-    // Giới hạn thời gian tính hiệu suất trong ca 07:30 -> 16:30
-    const shiftEnd = new Date(startTime);
-    shiftEnd.setHours(16, 30, 0, 0);
-    const effectiveNow = new Date(Math.min(now.getTime(), shiftEnd.getTime()));
-
-    // Trừ phần giao giữa thời gian làm và giờ nghỉ trưa trong ca 11:00 -> 12:00
-    const elapsedMinutes = (effectiveNow.getTime() - startTime.getTime()) / 60000;
+function calculateWorkedHours(now, startTime, workHours) {
+    if (!Number.isFinite(workHours) || workHours <= 0 || now <= startTime) {
+        return 0;
+    }
+    // Tổng thời gian từ lúc bắt đầu làm việc đến hiện tại
+    const elapsedMinutes = (now.getTime() - startTime.getTime()) / 60000;
+    // Thời gian nghỉ trưa: 11:00 - 12:00.
     const lunchStart = new Date(startTime);
     lunchStart.setHours(11, 0, 0, 0);
     const lunchEnd = new Date(startTime);
     lunchEnd.setHours(12, 0, 0, 0);
+    // Tính thời gian nghỉ trưa đã diễn ra
     const breakMinutes = Math.max(
         0,
-        (Math.min(effectiveNow.getTime(), lunchEnd.getTime()) - lunchStart.getTime()) / 60000
+        (Math.min(now.getTime(), lunchEnd.getTime()) - lunchStart.getTime()) / 60000
     );
-
-    return Math.max(0, elapsedMinutes - breakMinutes) / 60;
+    // Số giờ làm việc thực tế sau khi trừ nghỉ trưa.
+    const actualWorkedHours = Math.max(0, elapsedMinutes - breakMinutes) / 60;
+    // Giới hạn theo số giờ làm việc trong kanban_plan.work_hr.
+    return Math.min(actualWorkedHours, workHours);
 }
 
 async function recipeTarget(flow) {
@@ -129,9 +129,11 @@ async function recipeTarget(flow) {
     );
     // Giờ công thực tế = số công nhân thực tế × số giờ đã làm tính từ 07:30.
     const totalActualLaborHours = actualWorkers * actualWorkedHours;
-    // Hiệu suất (%) = tổng giờ công tiêu chuẩn / tổng giờ công thực tế × 100.
-    const efficiency = Number.isFinite(totalActualLaborHours) && totalActualLaborHours > 0
-        ? (totalStandardHours / totalActualLaborHours) * 100
+    // Giờ công theo hiệu suất mục tiêu.
+    const targetLaborHours = totalActualLaborHours * num_eff;
+    // Hiệu suất (%) = tổng giờ công tiêu chuẩn / tổng giờ công theo hiệu suất mục tiêu × 100.
+    const efficiency = Number.isFinite(targetLaborHours) && targetLaborHours > 0
+        ? (totalStandardHours / targetLaborHours) * 100
         : null;
     const percent2 = efficiency !== null && Number.isFinite(efficiency)
         ? `${Number(efficiency.toFixed(2))}%`
