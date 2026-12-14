@@ -87,37 +87,98 @@ async function recipeTarget(flow) {
     const num_eff = Number(workers.num_eff || 0);
 
     const poCount = infoData.length;
-    // Chia công nhân kế hoạch đều cho các PO; phần dư ưu tiên PO có output hôm nay cao hơn.
-    const baseShare = Math.floor(totalWorkerTg / poCount);
-    const remainder = totalWorkerTg % poCount;
-    const rankedPOs = [...infoData].sort((a, b) =>
-        (outputMap.get(keyOf(b)) || 0) - (outputMap.get(keyOf(a)) || 0) ||
-        String(a.orderNo).localeCompare(String(b.orderNo))
+    // Gộp các PO theo Flow + Style
+    const styleGroupsMap = new Map();
+
+    infoData.forEach((po) => {
+        const styleKey = `${po.flow}|${po.style}`;
+
+        if (!styleGroupsMap.has(styleKey)) {
+            styleGroupsMap.set(styleKey, {
+                flow: po.flow,
+                style: po.style,
+                poItems: [],
+                styleQty: 0,
+                outputQty: 0
+            });
+        }
+
+        const group = styleGroupsMap.get(styleKey);
+
+        group.poItems.push(po);
+        group.styleQty += Number(po.styleQty || 0);
+        group.outputQty += outputMap.get(keyOf(po)) || 0;
+    });
+
+    const styleGroups = Array.from(styleGroupsMap.values());
+    const styleCount = styleGroups.length;
+
+    // Chia công nhân kế hoạch theo số Style
+    const baseShare = Math.floor(totalWorkerTg / styleCount);
+    const remainder = totalWorkerTg % styleCount;
+
+    // Style có tổng Output cao hơn nhận phần công nhân dư
+    const rankedStyles = [...styleGroups].sort((a, b) =>
+        b.outputQty - a.outputQty ||
+        String(a.style).localeCompare(String(b.style))
     );
 
     let dailyTarget = 0;
     let styleQty = 0;
     let totalStandardHours = 0;
 
-    rankedPOs.forEach((po, index) => {
-        const key = keyOf(po);
-        const smv = smvMap.get(key) || 0;
-        const outputQty = outputMap.get(key) || 0;
-        const poStyleQty = Number(po.styleQty || 0);
+    rankedStyles.forEach((group, index) => {
         const workerShare = baseShare + (index < remainder ? 1 : 0);
 
-        // Target PO = min(ceil((60 / SMV) × giờ làm × công nhân được chia × hiệu suất kế hoạch), số lượng PO).
+        // Lấy SMV từng PO trong Style
+        const smvValues = group.poItems.map(
+            (po) => smvMap.get(keyOf(po)) || 0
+        );
+
+        const uniqueSmvs = [...new Set(smvValues)];
+
+        // Chỉ dùng SMV chung khi tất cả PO có SMV hợp lệ và bằng nhau
+        const smv = uniqueSmvs.length === 1 && uniqueSmvs[0] > 0
+            ? uniqueSmvs[0]
+            : 0;
+
+        if (smv === 0) {
+            console.warn(
+                `SMV không đồng nhất hoặc không hợp lệ: ${group.style}`,
+                smvValues
+            );
+        }
+
+        // Target theo Style
         const calculatedTarget = smv > 0
             ? Math.ceil((60 / smv) * work_hr * workerShare * num_eff)
             : 0;
-        const poDailyTarget = Math.min(calculatedTarget, poStyleQty);
-        dailyTarget += poDailyTarget;
-        styleQty += outputQty;
 
-        if (Number.isFinite(smv) && smv > 0 && Number.isFinite(outputQty) && outputQty > 0) {
-            // Giờ công tiêu chuẩn đã làm = output × SMV / 60.
-            totalStandardHours += (outputQty * smv) / 60;
-        }
+        const styleDailyTarget = Math.min(
+            calculatedTarget,
+            group.styleQty
+        );
+
+        dailyTarget += styleDailyTarget;
+
+        // Tổng Output hôm nay
+        styleQty += group.outputQty;
+
+        // Giữ nguyên cách tính giờ công tiêu chuẩn theo từng PO
+        group.poItems.forEach((po) => {
+            const key = keyOf(po);
+            const poSmv = smvMap.get(key) || 0;
+            const outputQty = outputMap.get(key) || 0;
+
+            if (
+                Number.isFinite(poSmv) &&
+                poSmv > 0 &&
+                Number.isFinite(outputQty) &&
+                outputQty > 0
+            ) {
+                totalStandardHours += (outputQty * poSmv) / 60;
+            }
+        });
     });
 
     const startTime = new Date(now);
