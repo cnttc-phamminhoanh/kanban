@@ -205,49 +205,168 @@ async function loadFlowDashboard() {
 
     const workers = data.workersData?.find((x) => x.igm_dept === flow) || {};
 
-    // [VẤN ĐỀ 1] Chia đều công nhân kế hoạch cho các PO đang chạy
-    //start
-    const keyOf = (p) => `${p.flow}|${p.style}|${p.orderNo}`;
-    const totalWorkerTg = Number(workers.worker_tg || 0);
-    const poCount = data.infoData.length;
-    const baseShare = Math.floor(totalWorkerTg / poCount); // phần chia đều
-    const remainder = totalWorkerTg % poCount;             // số người dư
-    // Xếp PO theo SL hôm nay giảm dần (bằng nhau thì theo số PO để không bị nhấp nháy)
-    const rankedPOs = [...data.infoData].sort(
-      (a, b) =>
-        Number(outputMap[keyOf(b)]?.output || 0) - Number(outputMap[keyOf(a)]?.output || 0) ||
-        String(a.orderNo).localeCompare(String(b.orderNo)),
-    );
-    const workerShareMap = {};
-    rankedPOs.forEach((p, i) => {
-      workerShareMap[keyOf(p)] = baseShare + (i < remainder ? 1 : 0); // PO SL cao nhận thêm người dư
+    //VẤN ĐỀ 10: Gom các PO cùng Flow + Style thành một nhóm
+    const styleGroupsMap = new Map();
+
+    data.infoData.forEach((item) => {
+      const key = `${item.flow}|${item.style}`;
+
+      if (!styleGroupsMap.has(key)) {
+        styleGroupsMap.set(key, {
+          flow: item.flow,
+          style: item.style,
+          buyer: item.buyer,
+          orderNos: [],
+          poItems: [],
+          styleQty: 0,
+        });
+      }
+
+      const group = styleGroupsMap.get(key);
+
+      if (!group.orderNos.includes(String(item.orderNo))) {
+        group.orderNos.push(String(item.orderNo));
+      }
+
+      group.poItems.push(item);
+      group.styleQty += Number(item.styleQty || 0);
     });
 
-    // [VẤN ĐỀ 1] Công nhân THỰC TẾ (worker_at) chia theo cùng quy tắc, cùng thứ tự PO
+    const styleGroups = Array.from(styleGroupsMap.values());
+
+    // Phân bổ công nhân theo STYLE thay vì PO
+    //start
+    const keyOf = (p) => `${p.flow}|${p.style}|${p.orderNo}`;
+    const styleKeyOf = (p) => `${p.flow}|${p.style}`;
+
+    // Tổng sản lượng thực tế hôm nay của từng Style
+    const styleOutputMap = {};
+
+    styleGroups.forEach((group) => {
+      const styleKey = styleKeyOf(group);
+
+      styleOutputMap[styleKey] = group.poItems.reduce((sum, po) => {
+        return sum + Number(outputMap[keyOf(po)]?.output || 0);
+      }, 0);
+    });
+
+    // Sắp xếp Style theo Output giảm dần
+    // Nếu Output bằng nhau, sắp xếp theo mã Style
+    const rankedStyles = [...styleGroups].sort((a, b) => {
+      return (
+        styleOutputMap[styleKeyOf(b)] -
+          styleOutputMap[styleKeyOf(a)] ||
+        String(a.style).localeCompare(String(b.style))
+      );
+    });
+
+    const styleCount = styleGroups.length;
+
+    // Công nhân kế hoạch
+    const totalWorkerTg = Number(workers.worker_tg || 0);
+
+    const baseShare = Math.floor(totalWorkerTg / styleCount);
+    const remainder = totalWorkerTg % styleCount;
+
+    const workerShareMap = {};
+
+    rankedStyles.forEach((group, index) => {
+      workerShareMap[styleKeyOf(group)] =
+        baseShare + (index < remainder ? 1 : 0);
+    });
+
+    // Công nhân thực tế
     const totalWorkerAt = Number(workers.worker_at || 0);
-    const baseShareAt = Math.floor(totalWorkerAt / poCount);
-    const remainderAt = totalWorkerAt % poCount;
+
+    const baseShareAt = Math.floor(totalWorkerAt / styleCount);
+    const remainderAt = totalWorkerAt % styleCount;
+
     const workerAtShareMap = {};
-    rankedPOs.forEach((p, i) => {
-      workerAtShareMap[keyOf(p)] = baseShareAt + (i < remainderAt ? 1 : 0);
+
+    rankedStyles.forEach((group, index) => {
+      workerAtShareMap[styleKeyOf(group)] =
+        baseShareAt + (index < remainderAt ? 1 : 0);
     });
     // end
 
     let currentIndex = 0;
 
     function renderCurrent() {
-      const info = data?.infoData[currentIndex];
+      const info = styleGroups[currentIndex];
       if (!info) {
         renderFlowDashboard(defaultData);
         renderDefects([]);
         return;
       }
-      const key = `${info.flow}|${info.style}|${info.orderNo}`;
-      const smvObject = smvMap[key];
-      const acc = accMap[key];
-      const output = outputMap[key];
-      const defects = (defectMap[key] || []).sort((a, b) => Number(b.reWorkQty) - Number(a.reWorkQty));
-      const smv = Number(smvObject?.smv || 0).toFixed(2);
+
+      const key = `${info.flow}|${info.style}`;
+
+      // Tổng hợp dữ liệu các PO thuộc cùng Style
+      const poData = info.poItems.map((po) => {
+        const poKey = keyOf(po);
+
+        return {
+          po,
+          smv: Number(smvMap[poKey]?.smv || 0),
+          acc: accMap[poKey],
+          output: outputMap[poKey],
+          defects: defectMap[poKey] || [],
+        };
+      });
+
+      // Lấy SMV hợp lệ đầu tiên của các PO cùng Style
+      const smvValues = poData
+        .map((x) => x.smv)
+        .filter((value) => value > 0);
+
+      const smv = smvValues.length > 0
+        ? smvValues[0].toFixed(2)
+        : "0.00";
+
+      // Tổng sản lượng thực tế hôm nay
+      const outputQty = poData.reduce(
+        (sum, x) => sum + Number(x.output?.output || 0),
+        0
+      );
+
+      // Tổng sản lượng lũy kế
+      const accQty = poData.reduce(
+        (sum, x) => sum + Number(x.acc?.accQty || 0),
+        0
+      );
+
+      // Gộp lỗi theo nguyên nhân
+      const defectMapByReason = new Map();
+
+      poData.forEach(({ defects }) => {
+        defects.forEach((item) => {
+          const reason = String(item.description || "Unknown");
+
+          if (!defectMapByReason.has(reason)) {
+            defectMapByReason.set(reason, {
+              ...item,
+              reWorkQty: 0,
+            });
+          }
+
+          defectMapByReason.get(reason).reWorkQty +=
+            Number(item.reWorkQty || 0);
+        });
+      });
+
+      const defects = [...defectMapByReason.values()].sort(
+        (a, b) => Number(b.reWorkQty) - Number(a.reWorkQty)
+      );
+
+      // Ngày bắt đầu sớm nhất
+      const startDates = poData
+        .map((x) => x.acc?.startDate)
+        .filter(Boolean)
+        .sort();
+
+      const startDate = startDates.length
+        ? String(startDates[0]).split("T")[0]
+        : "-";
       const work_hr = workers?.work_hr || 0;
       const worker_tg = workers?.worker_tg || 0;
       const worker_share = workerShareMap[key] ?? worker_tg;
@@ -259,11 +378,6 @@ async function loadFlowDashboard() {
       const flowEfficiency = workers.num_eff ? Math.ceil(workers.num_eff * 100) + "%" : "0%";
 
       // ==THỰC TẾ==
-      // Thực tế row3
-      const accQty = Number(acc?.accQty || 0);
-      // Thực tế row1 và row2
-      const outputQty = Number(output?.output || 0);
-
       // ==CHẤT LƯỢNG==
       // Số lượng lỗi
       const defectQty = defects.reduce((sum, x) => sum + Number(x.reWorkQty), 0);
@@ -349,7 +463,6 @@ async function loadFlowDashboard() {
       // Day row3 = Còn lại row3 / Kế hoạch row1 -> Kết quả làm tròn lên
       const day3 = dailyTargetStyle > 0 ? Math.ceil((banlance3 * -1) / dailyTargetStyle) : 0;
 
-      const startDate = acc?.startDate ? acc.startDate.split("T")[0] : "-";
       const today = new Date(
         new Date().getFullYear(),
         new Date().getMonth(),
@@ -362,7 +475,7 @@ async function loadFlowDashboard() {
         flow: info.flow,
         style: info.style,
         buyer: normalizeBuyer(info.buyer),
-        orderNo: info.orderNo,
+        orderNo: info.orderNos.join(" / "),
         smv,
         // worker_at,
         // worker_tg,
@@ -394,7 +507,7 @@ async function loadFlowDashboard() {
 
       currentIndex++;
 
-      if (currentIndex >= data.infoData.length) {
+      if (currentIndex >= styleGroups.length) {
         currentIndex = 0;
       }
     }

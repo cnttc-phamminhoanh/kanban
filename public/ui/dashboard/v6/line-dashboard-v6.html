@@ -269,17 +269,17 @@
 
       /* META GRID */
       .meta-grid {
-        display: grid;
-        grid-template-columns:
-          1fr
-          0.77fr
-          0.5fr
-          0.4fr
-          0.9fr
-          1.3fr
-          0.8fr;
-        gap: 8px;
-        align-items: stretch;
+          display: grid;
+          grid-template-columns:
+              1.1fr
+              0.85fr
+              0.9fr
+              0.4fr
+              0.9fr
+              1.3fr
+              0.85fr;
+          gap: 8px;
+          align-items: stretch;
       }
 
       .meta-item {
@@ -334,6 +334,16 @@
         line-height: 1.12;
         color: #ffffff;
         word-break: break-word;
+      }
+
+      /* Hiển thị nhiều PO */
+      #po {
+          font-size: clamp(12px, 1vw, 18px);
+          line-height: 1.2;
+          overflow-wrap: anywhere;
+          white-space: normal;
+          max-height: 3.6em;
+          overflow: hidden;
       }
 
       .meta-sub {
@@ -979,13 +989,13 @@
         }
         .meta-grid {
           grid-template-columns:
-            1fr
-            0.77fr
-            0.5fr
+            1.1fr
+            0.85fr
+            0.9fr
             0.4fr
             0.9fr
             1.3fr
-            0.8fr;
+            0.85fr;
         }
         .defect-item {
           display: grid;
