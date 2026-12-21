@@ -163,6 +163,39 @@ async function getFlowStyleOutput(flow) {
   return rows;
 }
 
+async function getFlowStyleBottleneck(flow) {
+  const pool = await getIgPool();
+
+  const [rows] = await pool.execute(
+    `
+      SELECT
+          r.Flow,
+          o.Style,
+          r.StepNo,
+          SUM(r.Qty) AS Qty,
+          MIN(r.RegDate) AS FirstRegDate,
+          MIN(r.RegTime) AS FirstRegTime
+      FROM pytckreg r
+      JOIN pywrkord o ON o.WrkOrder = r.WrkOrder
+      WHERE r.RegDate = CURDATE()
+        AND r.Flow = ?
+        AND EXISTS (
+            SELECT 1
+            FROM pywrkstp s
+            WHERE s.WrkOrder = r.WrkOrder
+              AND s.StepNo = r.StepNo
+              AND s.Process LIKE 'SEW'
+        )
+      GROUP BY r.Flow, o.Style, r.StepNo
+      HAVING SUM(r.Qty) > 0
+      ORDER BY r.Flow, o.Style, CAST(r.StepNo AS UNSIGNED)
+    `,
+    [flow],
+  );
+
+  return rows;
+}
+
 async function getDefects(flow) {
   const pool = await getIgPool();
 
@@ -223,4 +256,5 @@ module.exports = {
   getDefects,
   getWorkerQty,
   getFlowPlan,
+  getFlowStyleBottleneck,
 }

@@ -6,6 +6,8 @@ router.get('/flows', controller.getMonitor);
 
 router.get('/flowDashboard', controller.getFlowDashBoard);
 
+router.get('/bottleneck-stream', controller.streamBottleneck);
+
 router.get('/flowSemiFGoods', controller.getFlowSemiFGoods);
 
 router.get('/flowPlan', controller.getFlowPlan);

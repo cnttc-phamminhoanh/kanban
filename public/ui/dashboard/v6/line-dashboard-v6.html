@@ -107,7 +107,7 @@
         height: 100vh;
         padding: var(--page-pad);
         display: grid;
-        grid-template-rows: auto minmax(0, 1fr) var(--footer-h);
+        grid-template-rows: auto auto minmax(0, 1fr) var(--footer-h);
         gap: var(--gap);
         overflow: hidden;
       }
@@ -887,7 +887,7 @@
         border: 1px solid var(--panel-border);
         background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
         box-shadow: var(--shadow-xs);
-        padding: 8px;
+        padding: 6px;
         display: flex;
         flex-direction: column;
         justify-content: center;
@@ -903,7 +903,7 @@
         border-color: rgba(226, 85, 85, 0.12);
       }
       .metric-number {
-        font-size: var(--fs-stat);
+        font-size: clamp(22px, 1.7vw, 34px);
         line-height: 1;
         font-weight: 900;
         letter-spacing: -0.03em;
@@ -917,9 +917,9 @@
         color: var(--danger);
       }
       .metric-label {
-        margin-top: 7px;
-        font-size: var(--fs-stat-label);
-        line-height: 1.25;
+        margin-top: 2px;
+        font-size: clamp(10px, 0.82vw, 15px);
+        line-height: 1.15;
         color: var(--text);
         font-weight: 800;
       }
@@ -930,29 +930,29 @@
 
       /* DEFECT LIST */
       .defect-card-body {
-        margin-top: 10px;
+        margin-top: 4px;
         flex: 1;
         min-height: 0;
         display: flex;
         flex-direction: column;
-        overflow: hidden;
+        overflow: auto;
       }
       .defect-list {
         flex: 1;
         min-height: 0;
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        grid-template-rows: repeat(2, minmax(0, 1fr));
-        /* gap: 5px 2px; */
-        align-content: stretch;
+        grid-auto-rows: minmax(34px, auto);
+        gap: 2px 8px;
+        align-content: start;
       }
       .defect-item {
         display: grid;
-        grid-template-columns: 42px minmax(0, 1fr);
+        grid-template-columns: 32px minmax(0, 1fr);
+        gap: 4px;
         align-items: center;
-        /* gap: 5px; */
-        /* padding: 2px 0; */
-        width: 100%;
+        min-width: 0;
+        min-height: 0;
       }
       .defect-count {
         text-align: center;
@@ -962,16 +962,13 @@
         font-variant-numeric: tabular-nums;
       }
       .defect-name {
-        font-size: var(--fs-defect-name);
-        font-weight: 700;
-        color: #34465c;
         min-width: 0;
         white-space: normal;
-        overflow: visible;
-        text-overflow: clip;
         overflow-wrap: anywhere;
-        word-break: normal;
+        font-size: clamp(10px, 0.75vw, 14px);
         line-height: 1.2;
+        font-weight: 700;
+        color: #34465c;
       }
       .balance-negative {
         color: var(--danger) !important;
@@ -980,6 +977,221 @@
       .balance-positive {
         color: #16a34a !important;
         font-weight: 800;
+      }
+
+      /* Compact sewing step line */
+      .bottleneck-section {
+        position: relative;
+        min-height: 64px;
+        max-height: none;
+        padding: 3px 8px 1px;
+        border-radius: var(--radius-sm);
+        background: #fff;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        overflow: hidden;
+      }
+
+      .bottleneck-line-status {
+        display: none;
+        position: absolute;
+        top: 3px;
+        right: 8px;
+        z-index: 2;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: clamp(8px, 0.58vw, 11px);
+        line-height: 1.1;
+        font-weight: 700;
+        color: rgba(255, 255, 255, 0.78);
+        max-width: 200px;
+        text-align: right;
+      }
+
+      .bottleneck-line-status.is-error {
+        color: #ffd0d0;
+      }
+
+      .bottleneck-line {
+        display: flex;
+        align-items: flex-start;
+        width: 100%;
+        min-width: 0;
+        overflow: hidden;
+      }
+
+      .bottleneck-line::-webkit-scrollbar {
+        display: none;
+      }
+
+      .bottleneck-step {
+        position: relative;
+        display: flex;
+        flex: 1 1 0;
+        min-width: 0;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 0;
+        text-align: center;
+        color: #8a939e;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .bottleneck-step::before {
+        content: "";
+        position: absolute;
+        top: 21px;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: #aeb8c2;
+      }
+
+      .bottleneck-step:first-child::before {
+        left: 50%;
+      }
+
+      .bottleneck-step:last-child::before {
+        right: 50%;
+      }
+
+      .bottleneck-step-no {
+        position: relative;
+        z-index: 2;
+        display: block;
+        top: auto;
+        left: auto;
+        transform: none;
+        margin: 0;
+        padding: 0 3px;
+        font-size: clamp(8px, 0.62vw, 12px);
+        font-weight: 800;
+        line-height: normal;
+        white-space: nowrap;
+        color: #8a939e;
+        background: transparent;
+      }
+
+      .bottleneck-step-dot {
+        z-index: 1;
+        flex: 0 0 8px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #dceaf5;
+        border: 2px solid #326586;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+        position: absolute;
+        top: 22px;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        margin: 0;
+      }
+
+      .bottleneck-step-qty {
+        font-size: clamp(9px, 0.72vw, 14px);
+        font-weight: 800;
+        line-height: 12px;
+        white-space: nowrap;
+        margin-top: 17px;
+      }
+
+      .bottleneck-step-gap {
+        margin-top: 0;
+        color: #66788a;
+        font-size: clamp(7px, 0.52vw, 10px);
+        line-height: 1.3;
+        white-space: nowrap;
+      }
+
+      .bottleneck-step.is-bottleneck {
+        color: #c92c36;
+      }
+
+      /* Line đỏ co giãn trên nền line xám */
+      .bottleneck-step.is-bottleneck::after {
+        content: "";
+        position: absolute;
+        top: 21px;
+        left: 0;
+        right: 0;
+        height: 2px;
+        background: #e53935;
+        transform-origin: center;
+        animation: bottleneck-line-pulse 1.8s ease-in-out infinite;
+      }
+
+      .bottleneck-step.is-bottleneck:first-child::after {
+        left: 50%;
+      }
+
+      .bottleneck-step.is-bottleneck:last-child::after {
+        right: 50%;
+      }
+
+      @keyframes bottleneck-line-pulse {
+        0%, 100% {
+          transform: scaleX(0.5);
+          opacity: 0.7;
+        }
+
+        50% {
+          transform: scaleX(1);
+          opacity: 1;
+        }
+      }
+
+      .bottleneck-step.is-bottleneck .bottleneck-step-dot {
+        flex-basis: 10px;
+        width: 10px;
+        height: 10px;
+        background: #ff4d4f;
+        border-color: #fff;
+        animation: bottleneck-pulse 1.8s ease-out infinite;
+      }
+
+      @keyframes bottleneck-pulse {
+        0% {
+          box-shadow: 0 0 0 0 rgba(229, 57, 53, 0.55);
+        }
+
+        70% {
+          box-shadow: 0 0 0 6px rgba(229, 57, 53, 0);
+        }
+
+        100% {
+          box-shadow: 0 0 0 0 rgba(229, 57, 53, 0);
+        }
+      }
+
+    @media (prefers-reduced-motion: reduce) {
+      .bottleneck-step.is-bottleneck::after,
+      .bottleneck-step.is-bottleneck .bottleneck-step-dot {
+        animation: none;
+      }
+    }
+
+      .bottleneck-step.is-bottleneck .bottleneck-step-no {
+        color: #fff;
+        background: #c92c36;
+        border-radius: 4px;
+        padding: 0 5px;
+      }
+
+      .bottleneck-empty {
+        width: 100%;
+        padding: 18px 6px 6px;
+        color: #6b7280;
+        font-size: clamp(9px, 0.65vw, 12px);
+        text-align: center;
+      }
+
+      @media (max-width: 1366px) {
+        .bottleneck-section {
+          min-height: 64px;
+          padding-left: 4px;
+          padding-right: 4px;
+        }
       }
 
       /* RESPONSIVE */
@@ -998,10 +1210,11 @@
             0.85fr;
         }
         .defect-item {
-          display: grid;
-          grid-template-columns: 32px 1fr;
-          gap: 10px;
+          grid-template-columns: 32px minmax(0, 1fr);
+          gap: 4px;
           align-items: center;
+          min-width: 0;
+          min-height: 0;
         }
         .time-panel {
           flex: 0 0 16%;
@@ -1065,7 +1278,7 @@
           gap: 8px;
         }
         .metric-box {
-          padding: 9px 10px;
+          padding: 6px;
         }
         .defect-item {
           grid-template-columns: 42px minmax(0, 1fr);
@@ -1177,7 +1390,7 @@
         .dashboard {
           height: auto;
           min-height: 100vh;
-          grid-template-rows: auto auto auto;
+          grid-template-rows: auto auto auto auto;
         }
         .meta-grid {
           grid-template-columns: 1fr;
@@ -1290,14 +1503,38 @@
         color: #245d90 !important;
       }
 
+      .quality-box {
+        display: grid;
+        grid-template-rows: 32px 26px;
+        align-content: center;
+        justify-items: center;
+        row-gap: 0;
+        padding: 6px 6px 10px;
+      }
+
       .quality-box .metric-label-top {
-        margin-top: 0;
-        margin-bottom: 10px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-end;
+        min-height: 32px;
+        margin: 0;
         color: #245d90 !important;
+        font-size: clamp(9px, 0.7vw, 13px);
+        line-height: 1.05;
+        text-align: center;
       }
 
       .quality-box .metric-label-top span {
+        display: block;
         color: #245d90 !important;
+        line-height: 1.05;
+      }
+
+      .quality-box .metric-number {
+        align-self: center;
+        font-size: clamp(18px, 1.2vw, 24px);
+        line-height: 26px;
       }
 
       .brand-label {
@@ -1412,6 +1649,150 @@
         color: #e53935;
         white-space: nowrap;
       }
+
+      /* Nút chuyển Style */
+      .style-navigation {
+        position: fixed;
+        right: 8px;
+        bottom: 20px;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .style-navigation[hidden] {
+        display: none;
+      }
+
+      .style-navigation-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border: 2px solid #245d90;
+        border-radius: 50%;
+        background: #fff;
+        color: #245d90;
+        font-size: 26px;
+        font-weight: 700;
+        line-height: 1;
+        cursor: pointer;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+      }
+
+      .style-navigation-btn:hover {
+        background: #eaf3fa;
+      }
+
+      .style-navigation-btn:active {
+        transform: scale(0.95);
+      }
+
+      .style-navigation-page {
+        min-width: 62px;
+        padding: 7px 10px;
+        border: 1px solid #b7c7d5;
+        border-radius: 20px;
+        background: #fff;
+        color: #245d90;
+        font-size: 14px;
+        font-weight: 800;
+        line-height: 1;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+
+      @media (max-width: 768px) {
+        .style-navigation {
+          right: 8px;
+          bottom: 16px;
+        }
+
+        .style-navigation-btn {
+          width: 34px;
+          height: 34px;
+          font-size: 23px;
+        }
+
+        .style-navigation-page {
+          min-width: 54px;
+          font-size: 12px;
+        }
+      }
+      /* Chừa chỗ cho nút chuyển Style và nút Home */
+      .footer-card:has(.defect-list) {
+        padding-right: 190px;
+      }
+
+      @media (max-width: 768px) {
+        .footer-card:has(.defect-list) {
+          padding-right: 12px;
+          padding-bottom: 60px;
+        }
+      }
+      /* Nút Home cùng kích thước với nút chuyển Style */
+      .floating-home {
+        width: 38px;
+        height: 38px;
+        right: 8px;
+        bottom: 68px;
+      }
+
+      .floating-home svg {
+        width: 20px;
+        height: 20px;
+      }
+
+      @media (max-width: 768px) {
+        .floating-home {
+          width: 34px;
+          height: 34px;
+          bottom: 60px;
+        }
+      }
+      @media (min-width: 769px) {
+        :root {
+          --footer-h: max(14vh, 150px);
+        }
+      }
+      /* Thu gọn khi chiều cao màn hình hạn chế */
+      @media (min-width: 769px) and (max-height: 950px) {
+        :root {
+          --footer-h: 125px;
+        }
+
+        .bottleneck-section {
+          min-height: 58px;
+          padding-top: 2px;
+          padding-bottom: 2px;
+        }
+
+        .footer-card {
+          padding-top: 6px;
+          padding-bottom: 6px;
+        }
+
+        .defect-card-body {
+          margin-top: 3px;
+        }
+
+        .defect-list {
+          grid-auto-rows: minmax(30px, auto);
+          gap: 2px 8px;
+        }
+
+        .footer-title-vn {
+          font-size: 17px;
+          line-height: 1.1;
+        }
+
+        .footer-title-en {
+          font-size: 11px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1516,6 +1897,16 @@
           </div>
         </div>
       </header>
+
+      <section class="bottleneck-section" aria-label="Phân tích công đoạn nghẽn">
+        <div id="bottleneckStatus" class="bottleneck-line-status">
+          Đang tải công đoạn...
+        </div>
+
+        <div id="bottleneckLine" class="bottleneck-line">
+          <div class="bottleneck-empty">Đang tải dữ liệu công đoạn</div>
+        </div>
+      </section>
 
       <!-- KPI TABLE -->
       <section class="kpi-section">
@@ -1811,6 +2202,42 @@
           </div>
         </div>
       </section>
+    </div>
+
+    <!-- Chuyển Style -->
+    <div
+      id="styleNavigation"
+      class="style-navigation"
+      aria-label="Chuyển Style"
+      hidden
+    >
+      <button
+        type="button"
+        id="previousStyleBtn"
+        class="style-navigation-btn"
+        aria-label="Style trước"
+        title="Style trước"
+      >
+        &#8249;
+      </button>
+
+      <span
+        id="styleNavigationPage"
+        class="style-navigation-page"
+        aria-live="polite"
+      >
+        1 / 1
+      </span>
+
+      <button
+        type="button"
+        id="nextStyleBtn"
+        class="style-navigation-btn"
+        aria-label="Style tiếp theo"
+        title="Style tiếp theo"
+      >
+        &#8250;
+      </button>
     </div>
 
     <script src="/common/js/home-button.js"></script>
