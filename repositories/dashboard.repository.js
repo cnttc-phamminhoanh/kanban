@@ -185,6 +185,7 @@ async function getFlowStyleBottleneck(flow) {
             WHERE s.WrkOrder = r.WrkOrder
               AND s.StepNo = r.StepNo
               AND s.Process LIKE 'SEW'
+              AND r.StepNo <> 301 and r.StepNo <> 302
         )
       GROUP BY r.Flow, o.Style, r.StepNo
       HAVING SUM(r.Qty) > 0
