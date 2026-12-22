@@ -35,8 +35,8 @@ function updateClock() {
   const h = String(now.getHours()).padStart(2, "0");
   const mi = String(now.getMinutes()).padStart(2, "0");
   const s = String(now.getSeconds()).padStart(2, "0");
-  document.getElementById("live-clock").textContent =
-    `${y}-${mo}-${d} ${h}:${mi}:${s}`;
+  document.getElementById("live-date").textContent = `${y}-${mo}-${d}`;
+  document.getElementById("live-time").textContent = `${h}:${mi}:${s}`;
 }
 
 function renderDefects(defects = []) {
@@ -787,4 +787,13 @@ flowItem.addEventListener("click", function () {
   }
 
   window.location.href = `/pms/monitor/semiFGoods/${flowValue}`;
+});
+// Đưa nút Home dùng chung vào ô đồng hồ của Kanban V6
+document.addEventListener("DOMContentLoaded", () => {
+  const homeButton = document.querySelector(".floating-home");
+  const homeButtonSlot = document.getElementById("homeButtonSlot");
+
+  if (homeButton && homeButtonSlot) {
+    homeButtonSlot.appendChild(homeButton);
+  }
 });
