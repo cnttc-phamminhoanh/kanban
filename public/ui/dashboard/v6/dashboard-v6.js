@@ -35,8 +35,8 @@ function updateClock() {
   const h = String(now.getHours()).padStart(2, "0");
   const mi = String(now.getMinutes()).padStart(2, "0");
   const s = String(now.getSeconds()).padStart(2, "0");
-  document.getElementById("live-clock").textContent =
-    `${y}-${mo}-${d} ${h}:${mi}:${s}`;
+  document.getElementById("live-date").textContent = `${y}-${mo}-${d}`;
+  document.getElementById("live-time").textContent = `${h}:${mi}:${s}`;
 }
 
 function renderDefects(defects = []) {
@@ -159,8 +159,152 @@ function renderFlowDashboard(data) {
 
 let slideInterval = null;
 let refreshInterval = null;
+let displayedStyleKey = null;
+let bottleneckDataByStyle = new Map();
+let activeBottleneckKey = null;
 
 const dashboardChannel = new BroadcastChannel("kanban-dashboard");
+
+function renderBottleneckLine(flow, style) {
+  const line = document.getElementById("bottleneckLine");
+  const status = document.getElementById("bottleneckStatus");
+
+  if (!line || !status) return;
+
+  const key = `${flow}|${style}`;
+  activeBottleneckKey = key;
+  const steps = bottleneckDataByStyle.get(key) || [];
+
+  line.innerHTML = "";
+
+  if (!steps.length) {
+    const empty = document.createElement("div");
+    empty.className = "bottleneck-empty";
+    empty.textContent = "Chưa có dữ liệu công đoạn trong ngày";
+    line.appendChild(empty);
+
+    status.textContent = "Làm mới mỗi 30 phút";
+    status.classList.remove("is-error");
+    return;
+  }
+
+  const analyzed = steps.map((step, index) => {
+    const previousQty =
+      index > 0 ? Number(steps[index - 1].qty || 0) : null;
+    const qty = Number(step.qty || 0);
+
+    return {
+      ...step,
+      gap: previousQty === null ? null : previousQty - qty,
+    };
+  });
+
+  const positiveGaps = analyzed.filter((step) => step.gap > 0);
+  const maxGap = positiveGaps.length
+    ? Math.max(...positiveGaps.map((step) => step.gap))
+    : 0;
+
+  analyzed.forEach((step) => {
+    const item = document.createElement("div");
+    item.className = "bottleneck-step";
+
+    const isBottleneck = maxGap > 0 && step.gap === maxGap;
+    if (isBottleneck) item.classList.add("is-bottleneck");
+
+    const stepNo = document.createElement("span");
+    stepNo.className = "bottleneck-step-no";
+    stepNo.textContent = String(step.stepNo);
+
+    const dot = document.createElement("span");
+    dot.className = "bottleneck-step-dot";
+
+    const qty = document.createElement("span");
+    qty.className = "bottleneck-step-qty";
+    qty.textContent = Number(step.qty).toLocaleString("vi-VN");
+
+    const gap = document.createElement("span");
+    gap.className = "bottleneck-step-gap";
+    gap.textContent =
+      step.gap === null
+        ? "Qty"
+        : `Δ ${step.gap > 0 ? "+" : ""}${Number(step.gap).toLocaleString("vi-VN")}`;
+
+    item.append(stepNo, dot, qty, gap);
+    line.appendChild(item);
+  });
+
+  const bottlenecks = analyzed.filter(
+    (step) => maxGap > 0 && step.gap === maxGap
+  );
+
+  status.classList.remove("is-error");
+  status.textContent = bottlenecks.length
+    ? `Điểm nghẽn: Step ${bottlenecks.map((step) => step.stepNo).join(", ")} · Δ ${maxGap.toLocaleString("vi-VN")}`
+    : "Chưa phát hiện điểm nghẽn";
+}
+
+async function loadBottleneckData(flow) {
+  try {
+    const response = await fetch(
+      `/api/monitor/private/flowDashboard?flow=${encodeURIComponent(flow)}&includeBottleneck=1`
+    );
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    const result = await response.json();
+
+    if (result.ready === false) {
+      // BE đang lấy dữ liệu ban đầu.
+      // Khi hoàn tất, SSE sẽ báo để FE gọi lại.
+      return;
+    }
+
+    if (!Array.isArray(result?.data)) {
+      throw new Error("Dữ liệu công đoạn không đúng định dạng");
+    }
+
+    const rows = result.data;
+    const grouped = new Map();
+
+    rows.forEach((row) => {
+      const rowFlow = row.Flow ?? row.flow ?? flow;
+      const style = row.Style ?? row.style;
+      const stepNo = row.StepNo ?? row.stepNo;
+      const groupKey = `${rowFlow}|${style}`;
+
+      if (!grouped.has(groupKey)) {
+        grouped.set(groupKey, []);
+      }
+
+      grouped.get(groupKey).push({
+        stepNo: String(stepNo),
+        numericStepNo: Number(stepNo),
+        qty: Number(row.Qty ?? row.qty ?? 0),
+      });
+    });
+
+    grouped.forEach((steps) => {
+      steps.sort((a, b) => a.numericStepNo - b.numericStepNo);
+    });
+
+    bottleneckDataByStyle = grouped;
+
+    if (activeBottleneckKey) {
+      const [activeFlow, activeStyle] = activeBottleneckKey.split("|");
+      renderBottleneckLine(activeFlow, activeStyle);
+    }
+  } catch (err) {
+    console.error("Failed to load sewing bottleneck data:", err);
+
+    const status = document.getElementById("bottleneckStatus");
+    if (status) {
+      status.textContent = "Không tải được dữ liệu điểm nghẽn";
+      status.classList.add("is-error");
+    }
+  }
+}
 
 async function loadFlowDashboard() {
   try {
@@ -170,6 +314,18 @@ async function loadFlowDashboard() {
     const data = await response.json();
 
     if (!data || !data.infoData?.length) {
+      if (slideInterval) {
+        clearInterval(slideInterval);
+        slideInterval = null;
+      }
+
+      displayedStyleKey = null;
+
+      const styleNavigation = document.getElementById("styleNavigation");
+      if (styleNavigation) {
+        styleNavigation.hidden = true;
+      }
+
       renderFlowDashboard(defaultData);
       renderDefects([]);
       return;
@@ -289,7 +445,13 @@ async function loadFlowDashboard() {
     });
     // end
 
-    let currentIndex = 0;
+    let currentIndex = styleGroups.findIndex(
+      (item) => `${item.flow}|${item.style}` === displayedStyleKey
+    );
+
+    if (currentIndex < 0) {
+      currentIndex = 0;
+    }
 
     function renderCurrent() {
       const info = styleGroups[currentIndex];
@@ -300,6 +462,22 @@ async function loadFlowDashboard() {
       }
 
       const key = `${info.flow}|${info.style}`;
+
+      displayedStyleKey = key;
+
+      const styleNavigation = document.getElementById("styleNavigation");
+      const styleNavigationPage = document.getElementById("styleNavigationPage");
+
+      if (styleNavigation) {
+        styleNavigation.hidden = styleGroups.length <= 1;
+      }
+
+      if (styleNavigationPage) {
+        styleNavigationPage.textContent =
+          `${currentIndex + 1} / ${styleGroups.length}`;
+      }
+
+      renderBottleneckLine(info.flow, info.style);
 
       // Tổng hợp dữ liệu các PO thuộc cùng Style
       const poData = info.poItems.map((po) => {
@@ -504,21 +682,49 @@ async function loadFlowDashboard() {
       });
 
       renderDefects(defects);
+    }
 
-      currentIndex++;
+    function changeStyle(direction) {
+      if (!styleGroups.length) return;
 
-      if (currentIndex >= styleGroups.length) {
-        currentIndex = 0;
+      currentIndex =
+        (currentIndex + direction + styleGroups.length) % styleGroups.length;
+
+      renderCurrent();
+    }
+
+    function startStyleRotation() {
+      if (slideInterval) {
+        clearInterval(slideInterval);
+        slideInterval = null;
+      }
+
+      if (styleGroups.length > 1) {
+        slideInterval = setInterval(() => {
+          changeStyle(1);
+        }, 20000);
       }
     }
 
-    renderCurrent();
+    const previousStyleBtn = document.getElementById("previousStyleBtn");
+    const nextStyleBtn = document.getElementById("nextStyleBtn");
 
-    if (slideInterval) {
-      clearInterval(slideInterval);
+    if (previousStyleBtn) {
+      previousStyleBtn.onclick = () => {
+        changeStyle(-1);
+        startStyleRotation();
+      };
     }
 
-    slideInterval = setInterval(renderCurrent, 20000);
+    if (nextStyleBtn) {
+      nextStyleBtn.onclick = () => {
+        changeStyle(1);
+        startStyleRotation();
+      };
+    }
+
+    renderCurrent();
+    startStyleRotation();
 
     dashboardChannel.postMessage({
       type: "dashboard-updated",
@@ -531,6 +737,36 @@ async function loadFlowDashboard() {
 }
 
 loadFlowDashboard();
+const initialFlow = window.location.pathname.split("/").pop();
+
+function connectBottleneckStream(flow) {
+  const eventSource = new EventSource(
+    `/api/monitor/private/bottleneck-stream?flow=${encodeURIComponent(flow)}`
+  );
+
+  // Khi kết nối hoặc kết nối lại, lấy bản mới nhất đã lưu.
+  eventSource.onopen = () => {
+    loadBottleneckData(flow);
+  };
+
+  // BE báo đã đồng bộ xong Flow này.
+  eventSource.addEventListener("bottleneck-updated", () => {
+    loadBottleneckData(flow);
+  });
+
+  eventSource.onerror = (err) => {
+    console.error("Mất kết nối cập nhật điểm nghẽn:", err);
+    // EventSource sẽ tự thử kết nối lại.
+  };
+
+  window.addEventListener(
+    "beforeunload",
+    () => eventSource.close(),
+    { once: true }
+  );
+}
+
+connectBottleneckStream(initialFlow);
 
 updateClock();
 setInterval(updateClock, 1000);
@@ -551,4 +787,13 @@ flowItem.addEventListener("click", function () {
   }
 
   window.location.href = `/pms/monitor/semiFGoods/${flowValue}`;
+});
+// Đưa nút Home dùng chung vào ô đồng hồ của Kanban V6
+document.addEventListener("DOMContentLoaded", () => {
+  const homeButton = document.querySelector(".floating-home");
+  const homeButtonSlot = document.getElementById("homeButtonSlot");
+
+  if (homeButton && homeButtonSlot) {
+    homeButtonSlot.appendChild(homeButton);
+  }
 });

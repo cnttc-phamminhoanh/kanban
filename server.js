@@ -7,6 +7,7 @@ const { CONNECT_IG_DB } = require("./config/database")
 const monitorRoute = require("./routes/monitor.routes");
 const monitorPrivateRoute = require("./routes/monitorPrivate.route");
 const authRoute = require("./routes/auth.routes");
+const monitorService = require("./services/monitor.service");
 
 const START_SERVER = () => {
   const PORT = process.env.PORT || 3000;
@@ -109,7 +110,7 @@ const START_SERVER = () => {
       CONNECT_T8_DB(),
       CONNECT_BI_DB(),
     ])
-
+    monitorService.startBottleneckScheduler();
     START_SERVER()
   } catch (error) {
     console.error( "Database connection failed:", error );

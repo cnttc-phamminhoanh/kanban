@@ -118,6 +118,38 @@ async function getFlowDashBoard(req, res, next) {
   try {
     const flow = req.query.flow;
 
+    if (req.query.includeBottleneck === "1") {
+      if (typeof flow !== "string" || !flow.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Flow is required",
+        });
+      }
+
+      const result = service.getFlowStyleBottleneck(flow);
+
+      res.set("Cache-Control", "no-store");
+
+      // Dữ liệu ban đầu đang được BE lấy sau khi FE kết nối SSE.
+      if (!result) {
+        return res.status(202).json({
+          success: true,
+          ready: false,
+          count: 0,
+          updatedAt: null,
+          data: [],
+        });
+      }
+
+      return res.json({
+        success: true,
+        ready: true,
+        count: result.data.length,
+        updatedAt: result.updatedAt,
+        data: result.data,
+      });
+    }
+
     const [
       infoData,
       smvData,
@@ -213,6 +245,57 @@ async function updateFlowPlan(req, res, next) {
   }
 }
 
+function streamBottleneck(req, res, next) {
+  try {
+    const flow =
+      typeof req.query.flow === "string"
+        ? req.query.flow.trim()
+        : "";
+
+    if (!flow) {
+      return res.status(400).json({
+        success: false,
+        message: "Flow is required",
+      });
+    }
+
+    res.status(200);
+    res.set({
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      "Connection": "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+
+    if (typeof res.flushHeaders === "function") {
+      res.flushHeaders();
+    }
+
+    // Giữ kết nối mở qua proxy.
+    res.write(": connected\n\n");
+
+    const unsubscribe = service.subscribeBottleneck(flow, (result) => {
+      res.write(
+        `event: bottleneck-updated\ndata: ${JSON.stringify({
+          flow: result.flow,
+          updatedAt: result.updatedAt,
+        })}\n\n`
+      );
+    });
+
+    const heartbeat = setInterval(() => {
+      res.write(": heartbeat\n\n");
+    }, 25000);
+
+    res.on("close", () => {
+      clearInterval(heartbeat);
+      unsubscribe();
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getMonitor,
   getFlowStyleSMV,
@@ -227,4 +310,5 @@ module.exports = {
   updateFlowPlan,
   getMonitorByUser,
   getFlowPlanByUser,
+  streamBottleneck,
 };
